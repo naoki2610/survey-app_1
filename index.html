@@ -286,16 +286,16 @@
 <div class="app-layout">
   <!-- 左カラム: 基準点 & 設置点リスト -->
   <div>
-    <!-- 器重点 & 後視点 -->
+    <!-- 器械点 & 後視点 -->
     <div class="card">
       <div class="card-title">基準点 (TS設置・視準)</div>
       <div class="grid-2">
         <div>
-          <label>器重点 A: X(北)</label>
+          <label>器械点 A: X(北)</label>
           <input type="number" step="any" id="ax" placeholder="0.000" oninput="saveAndRecalc()">
         </div>
         <div>
-          <label>器重点 A: Y(東)</label>
+          <label>器械点 A: Y(東)</label>
           <input type="number" step="any" id="ay" placeholder="0.000" oninput="saveAndRecalc()">
         </div>
       </div>
@@ -389,7 +389,7 @@
         <canvas id="plotCanvas"></canvas>
       </div>
       <div class="legend">
-        <span class="legend-item">● 器重点(A)</span>
+        <span class="legend-item">● 器械点(A)</span>
         <span class="legend-item">▲ 後視方向(0°基準)</span>
         <span class="legend-item">● 誘導中境界点</span>
         <span class="legend-item">○ 他の境界点</span>
@@ -746,7 +746,7 @@
       ctx.stroke();
     }
 
-    // 5. 器重点 (A)
+    // 5. 器械点 (A)
     ctx.beginPath();
     ctx.arc(scrA.x, scrA.y, 8, 0, Math.PI * 2);
     ctx.fillStyle = cA;
@@ -812,7 +812,7 @@
 
   function exportCSV() {
     let csv = "点名,X座標,Y座標,打設状態\n";
-    csv += `[器重点A],${state.ax},${state.ay},-\n`;
+    csv += `[器械点A],${state.ax},${state.ay},-\n`;
     csv += `[後視点B],${state.bx},${state.by},-\n`;
     state.points.forEach(p => {
       csv += `${p.name},${p.x},${p.y},${p.done ? '打設済' : '未'}\n`;
@@ -843,7 +843,7 @@
           const x = parseFloat(cols[1]);
           const y = parseFloat(cols[2]);
 
-          if (name === '[器重点A]' || name === '器重点' || name === 'A') {
+          if (name === '[器械点A]' || name === '器械点' || name === 'A') {
             state.ax = x; state.ay = y;
             document.getElementById('ax').value = x;
             document.getElementById('ay').value = y;
