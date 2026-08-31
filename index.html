@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>現場境界逆打ち計算システム</title>
+<style>
+  /* --- 通常カラーモード --- */
+  :root {
+    --bg-body: #f1f5f9;
+    --bg-card: #ffffff;
+    --text-main: #1e293b;
+    --text-sub: #64748b;
+    --border: #cbd5e1;
+    --border-width: 1px;
+    --primary: #1d4ed8;
+    --guidance-bg: linear-gradient(145deg, #1e3a8a, #2563eb);
+    --guidance-text: #ffffff;
+    --guidance-sub: #cbd5e1;
+    --guidance-box-bg: rgba(0,0,0,0.15);
+    --btn-bg: #e2e8f0;
+    --btn-text: #334155;
+    --active-row: #dbeafe;
+    --canvas-bg: #fafafa;
+  }
+
+  /* --- ☀️ 日照モード (超ハイコントラスト・白黒基調・太線) --- */
+  [data-theme="sunlight"] {
+    --bg-body: #ffffff;
+    --bg-card: #ffffff;
+    --text-main: #000000;
+    --text-sub: #000000;
+    --border: #000000;
+    --border-width: 2px;
+    --primary: #000000;
+    --guidance-bg: #000000;
+    --guidance-text: #ffffff;
+    --guidance-sub: #ffffff;
+    --guidance-box-bg: #222222;
+    --btn-bg: #ffffff;
+    --btn-text: #000000;
+    --active-row: #e2e8f0;
+    --canvas-bg: #ffffff;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    margin: 0;
+    padding: 10px;
+    background-color: var(--bg-body);
+    color: var(--text-main);
+    -webkit-tap-highlight-color: transparent;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 6px 10px 6px;
+  }
+  header h1 {
+    font-size: 1.15rem;
+    margin: 0;
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .theme-btn {
+    padding: 8px 14px;
+    font-size: 0.9rem;
+    font-weight: 800;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 2px solid var(--border);
+    background-color: var(--btn-bg);
+    color: var(--btn-text);
+  }
+
+  .app-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  @media (min-width: 860px) {
+    .app-layout {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      align-items: start;
+    }
+  }
+
+  .card {
+    background: var(--bg-card);
+    border-radius: 8px;
+    padding: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    border: var(--border-width) solid var(--border);
+    margin-bottom: 10px;
+  }
+  .card:last-child { margin-bottom: 0; }
+  
+  .card-title {
+    font-weight: 800;
+    font-size: 0.95rem;
+    color: var(--primary);
+    border-left: 4px solid var(--primary);
+    padding-left: 6px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+  }
+  label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-sub);
+    margin-bottom: 2px;
+  }
+  input[type="text"], input[type="number"] {
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 1.05rem;
+    font-weight: bold;
+    border: var(--border-width) solid var(--border);
+    border-radius: 6px;
+    background: #ffffff;
+    color: #000000;
+    font-family: monospace;
+  }
+
+  .btn {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    padding: 8px 12px;
+    font-size: 0.9rem;
+    font-weight: 800;
+    border-radius: 6px;
+    border: var(--border-width) solid var(--border);
+    cursor: pointer;
+    background-color: var(--btn-bg);
+    color: var(--btn-text);
+    touch-action: manipulation;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background-color: var(--primary); color: #fff; }
+  .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
+
+  /* 誘導結果表示エリア */
+  .guidance-box {
+    background: var(--guidance-bg);
+    color: var(--guidance-text);
+    border-radius: 8px;
+    padding: 12px;
+    border: var(--border-width) solid var(--border);
+  }
+  .target-badge {
+    display: inline-block;
+    background: rgba(255,255,255,0.25);
+    border: 1px solid rgba(255,255,255,0.5);
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 0.9rem;
+    font-weight: 800;
+  }
+  .guidance-values {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .guidance-item {
+    background: var(--guidance-box-bg);
+    border: 1px solid rgba(255,255,255,0.3);
+    padding: 8px 10px;
+    border-radius: 6px;
+  }
+  .guidance-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--guidance-sub);
+  }
+  .guidance-main-val {
+    font-size: 1.6rem;
+    font-weight: 900;
+    font-family: monospace;
+    letter-spacing: -0.5px;
+    margin-top: 2px;
+  }
+
+  .nav-bar {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  /* テーブル一覧エリア */
+  .table-container {
+    max-height: 230px;
+    overflow-y: auto;
+    border: var(--border-width) solid var(--border);
+    border-radius: 6px;
+    margin-top: 6px;
+    background: #fff;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  th, td {
+    padding: 8px 6px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-main);
+  }
+  th {
+    background-color: var(--bg-body);
+    font-weight: 800;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  tr.active-row {
+    background-color: var(--active-row) !important;
+    font-weight: 900;
+    outline: 2px solid var(--border);
+  }
+
+  /* 作図キャンバス */
+  .canvas-card {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 200px);
+    min-height: 380px;
+  }
+  .canvas-wrapper {
+    flex: 1;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: var(--canvas-bg);
+    border: var(--border-width) solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    margin-top: 6px;
+    color: var(--text-main);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 4px; }
+  .file-actions { display: flex; gap: 6px; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📐 現場境界逆打ち計算</h1>
+  <button class="theme-btn" id="btn-theme" onclick="toggleSunlightMode()">☀️ 日照モード</button>
+</header>
+
+<div class="app-layout">
+  <!-- 左カラム: 基準点 & 設置点リスト -->
+  <div>
+    <!-- 器重点 & 後視点 -->
+    <div class="card">
+      <div class="card-title">基準点 (TS設置・視準)</div>
+      <div class="grid-2">
+        <div>
+          <label>器重点 A: X(北)</label>
+          <input type="number" step="any" id="ax" placeholder="0.000" oninput="saveAndRecalc()">
+        </div>
+        <div>
+          <label>器重点 A: Y(東)</label>
+          <input type="number" step="any" id="ay" placeholder="0.000" oninput="saveAndRecalc()">
+        </div>
+      </div>
+      <div class="grid-2" style="margin-top: 6px;">
+        <div>
+          <label>後視点 B: X(北)</label>
+          <input type="number" step="any" id="bx" placeholder="0.000" oninput="saveAndRecalc()">
+        </div>
+        <div>
+          <label>後視点 B: Y(東)</label>
+          <input type="number" step="any" id="by" placeholder="0.000" oninput="saveAndRecalc()">
+        </div>
+      </div>
+    </div>
+
+    <!-- 境界点リスト -->
+    <div class="card">
+      <div class="card-title">
+        <span>設置点 / 境界点リスト</span>
+        <button class="btn btn-sm" onclick="clearAllPoints()">全消去</button>
+      </div>
+      
+      <!-- 点追加フォーム -->
+      <div class="grid-3">
+        <input type="text" id="new-name" placeholder="点名">
+        <input type="number" step="any" id="new-x" placeholder="X座標">
+        <input type="number" step="any" id="new-y" placeholder="Y座標">
+      </div>
+      <button class="btn btn-primary" style="width: 100%; margin-top: 6px;" onclick="addPointFromInput()">＋ 点を追加</button>
+
+      <!-- 一覧テーブル -->
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 30px;">#</th>
+              <th>点名</th>
+              <th>X(北)</th>
+              <th>Y(東)</th>
+              <th style="width: 35px;"></th>
+            </tr>
+          </thead>
+          <tbody id="point-list-body"></tbody>
+        </table>
+      </div>
+
+      <!-- ファイル入出力 -->
+      <div class="file-actions">
+        <input type="file" id="csv-file-input" accept=".csv,.txt" style="display: none;" onchange="importCSV(event)">
+        <button class="btn" style="flex:1;" onclick="document.getElementById('csv-file-input').click()">📂 CSV読込</button>
+        <button class="btn" style="flex:1;" onclick="exportCSV()">💾 CSV保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右カラム: 誘導値表示 & プロット図 -->
+  <div>
+    <!-- 誘導カード -->
+    <div class="guidance-box">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+        <div class="target-badge" id="target-name">目標点: 未選択</div>
+        <div style="font-size: 0.85rem; font-weight: bold;" id="target-azimuth">方位角: ---</div>
+      </div>
+      
+      <div class="guidance-values">
+        <div class="guidance-item">
+          <div class="guidance-label">水平角 (振角・右回)</div>
+          <div class="guidance-main-val" id="res-angle">00°00'00"</div>
+        </div>
+        <div class="guidance-item">
+          <div class="guidance-label">水平距離 (HD)</div>
+          <div class="guidance-main-val" id="res-dist">0.000 m</div>
+        </div>
+      </div>
+
+      <!-- 切替ボタン -->
+      <div class="nav-bar">
+        <button class="btn" onclick="prevPoint()">◀ 前の点</button>
+        <button class="btn" id="btn-status" onclick="toggleStatus()">打設未完了</button>
+        <button class="btn" onclick="nextPoint()">次の点 ▶</button>
+      </div>
+    </div>
+
+    <!-- プロット作図カード -->
+    <div class="card canvas-card" style="margin-top: 10px;">
+      <div class="card-title">
+        <span>配置プロット図</span>
+        <button class="btn btn-sm" onclick="calculateAndDraw()">全体表示</button>
+      </div>
+      <div class="canvas-wrapper">
+        <canvas id="plotCanvas"></canvas>
+      </div>
+      <div class="legend">
+        <span class="legend-item">● 器重点(A)</span>
+        <span class="legend-item">▲ 後視方向(0°基準)</span>
+        <span class="legend-item">● 誘導中境界点</span>
+        <span class="legend-item">○ 他の境界点</span>
+        <span class="legend-item">✔ 打設済</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let state = {
+    theme: 'default', // 'default' or 'sunlight'
+    ax: 0, ay: 0,
+    bx: 10, by: 0,
+    points: [
+      { name: 'K-1', x: 15.250, y: 10.500, done: false },
+      { name: 'K-2', x: 20.100, y: 5.300, done: false },
+      { name: 'K-3', x: 18.450, y: -8.200, done: false },
+      { name: 'K-4', x: 8.800, y: -12.400, done: false }
+    ],
+    selectedIndex: 0
+  };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    loadLocalStorage();
+    applyTheme();
+    renderTable();
+    calculateAndDraw();
+    window.addEventListener('resize', calculateAndDraw);
+  });
+
+  // 日照モード切替
+  function toggleSunlightMode() {
+    state.theme = state.theme === 'sunlight' ? 'default' : 'sunlight';
+    applyTheme();
+    saveLocalStorage();
+    calculateAndDraw();
+  }
+
+  function applyTheme() {
+    const isSun = state.theme === 'sunlight';
+    const btn = document.getElementById('btn-theme');
+    if (isSun) {
+      document.documentElement.setAttribute('data-theme', 'sunlight');
+      btn.textContent = '🎨 通常モード';
+      btn.style.backgroundColor = '#000000';
+      btn.style.color = '#ffffff';
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+      btn.textContent = '☀️ 日照モード';
+      btn.style.backgroundColor = '';
+      btn.style.color = '';
+    }
+  }
+
+  // LocalStorage 自動保存/読込
+  function saveLocalStorage() {
+    localStorage.setItem('survey_gyakuuchi_state', JSON.stringify(state));
+  }
+
+  function loadLocalStorage() {
+    const saved = localStorage.getItem('survey_gyakuuchi_state');
+    if (saved) {
+      try {
+        state = JSON.parse(saved);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    document.getElementById('ax').value = state.ax ?? '';
+    document.getElementById('ay').value = state.ay ?? '';
+    document.getElementById('bx').value = state.bx ?? '';
+    document.getElementById('by').value = state.by ?? '';
+  }
+
+  function saveAndRecalc() {
+    state.ax = parseFloat(document.getElementById('ax').value) || 0;
+    state.ay = parseFloat(document.getElementById('ay').value) || 0;
+    state.bx = parseFloat(document.getElementById('bx').value) || 0;
+    state.by = parseFloat(document.getElementById('by').value) || 0;
+    saveLocalStorage();
+    calculateAndDraw();
+  }
+
+  function addPointFromInput() {
+    const name = document.getElementById('new-name').value.trim() || `P-${state.points.length + 1}`;
+    const x = parseFloat(document.getElementById('new-x').value);
+    const y = parseFloat(document.getElementById('new-y').value);
+
+    if (isNaN(x) || isNaN(y)) {
+      alert('X座標とY座標を正しく数値で入力してください。');
+      return;
+    }
+
+    state.points.push({ name, x, y, done: false });
+    state.selectedIndex = state.points.length - 1;
+    document.getElementById('new-name').value = '';
+    document.getElementById('new-x').value = '';
+    document.getElementById('new-y').value = '';
+
+    saveLocalStorage();
+    renderTable();
+    calculateAndDraw();
+  }
+
+  function selectPoint(idx) {
+    if (idx >= 0 && idx < state.points.length) {
+      state.selectedIndex = idx;
+      saveLocalStorage();
+      renderTable();
+      calculateAndDraw();
+    }
+  }
+
+  function prevPoint() {
+    if (state.points.length === 0) return;
+    state.selectedIndex = (state.selectedIndex - 1 + state.points.length) % state.points.length;
+    saveLocalStorage();
+    renderTable();
+    calculateAndDraw();
+  }
+
+  function nextPoint() {
+    if (state.points.length === 0) return;
+    state.selectedIndex = (state.selectedIndex + 1) % state.points.length;
+    saveLocalStorage();
+    renderTable();
+    calculateAndDraw();
+  }
+
+  function deletePoint(e, idx) {
+    e.stopPropagation();
+    if (confirm(`点「${state.points[idx].name}」を削除しますか？`)) {
+      state.points.splice(idx, 1);
+      if (state.selectedIndex >= state.points.length) {
+        state.selectedIndex = Math.max(0, state.points.length - 1);
+      }
+      saveLocalStorage();
+      renderTable();
+      calculateAndDraw();
+    }
+  }
+
+  function toggleStatus() {
+    if (state.points.length === 0) return;
+    const pt = state.points[state.selectedIndex];
+    pt.done = !pt.done;
+    saveLocalStorage();
+    renderTable();
+    calculateAndDraw();
+  }
+
+  function clearAllPoints() {
+    if (confirm('すべての設置点を消去しますか？')) {
+      state.points = [];
+      state.selectedIndex = 0;
+      saveLocalStorage();
+      renderTable();
+      calculateAndDraw();
+    }
+  }
+
+  function renderTable() {
+    const tbody = document.getElementById('point-list-body');
+    tbody.innerHTML = '';
+    state.points.forEach((pt, idx) => {
+      const tr = document.createElement('tr');
+      if (idx === state.selectedIndex) tr.className = 'active-row';
+      tr.onclick = () => selectPoint(idx);
+
+      tr.innerHTML = `
+        <td>${pt.done ? '✔' : idx + 1}</td>
+        <td><strong>${pt.name}</strong></td>
+        <td>${pt.x.toFixed(3)}</td>
+        <td>${pt.y.toFixed(3)}</td>
+        <td><button class="btn btn-sm" onclick="deletePoint(event, ${idx})">×</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    const btnStatus = document.getElementById('btn-status');
+    const isSun = state.theme === 'sunlight';
+    if (state.points.length > 0 && state.points[state.selectedIndex]) {
+      const cur = state.points[state.selectedIndex];
+      btnStatus.textContent = cur.done ? '打設済 (✔)' : '打設未完了';
+      if (isSun) {
+        btnStatus.style.backgroundColor = cur.done ? '#000000' : '#ffffff';
+        btnStatus.style.color = cur.done ? '#ffffff' : '#000000';
+      } else {
+        btnStatus.style.backgroundColor = cur.done ? '#15803d' : '#e2e8f0';
+        btnStatus.style.color = cur.done ? '#ffffff' : '#334155';
+      }
+    }
+  }
+
+  // 測量計算
+  function radToDms(rad) {
+    let deg = (rad * (180 / Math.PI)) % 360;
+    if (deg < 0) deg += 360;
+    const d = Math.floor(deg);
+    const mTotal = (deg - d) * 60;
+    const m = Math.floor(mTotal);
+    const s = Math.round((mTotal - m) * 60);
+
+    let finalD = d, finalM = m, finalS = s;
+    if (finalS === 60) { finalS = 0; finalM += 1; }
+    if (finalM === 60) { finalM = 0; finalD = (finalD + 1) % 360; }
+    const sStr = finalS < 10 ? '0' + finalS : '' + finalS;
+    const mStr = finalM < 10 ? '0' + finalM : '' + finalM;
+    return `${finalD}°${mStr}'${sStr}"`;
+  }
+
+  function calcAzimuth(fromX, fromY, toX, toY) {
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    let rad = Math.atan2(dy, dx);
+    if (rad < 0) rad += 2 * Math.PI;
+    return rad;
+  }
+
+  function calculateAndDraw() {
+    const ax = state.ax, ay = state.ay;
+    const bx = state.bx, by = state.by;
+    const curPoint = state.points[state.selectedIndex];
+
+    if (!curPoint) {
+      document.getElementById('target-name').textContent = '目標点: 未登録';
+      document.getElementById('res-angle').textContent = '---';
+      document.getElementById('res-dist').textContent = '---';
+      document.getElementById('target-azimuth').textContent = '方位角: ---';
+      drawCanvas(ax, ay, bx, by, null, 0, 0);
+      return;
+    }
+
+    const azAB = calcAzimuth(ax, ay, bx, by);
+    const azAP = calcAzimuth(ax, ay, curPoint.x, curPoint.y);
+
+    let angleDiff = azAP - azAB;
+    if (angleDiff < 0) angleDiff += 2 * Math.PI;
+
+    const dx = curPoint.x - ax;
+    const dy = curPoint.y - ay;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+
+    document.getElementById('target-name').textContent = `目標点: ${curPoint.name}`;
+    document.getElementById('res-angle').textContent = radToDms(angleDiff);
+    document.getElementById('res-dist').textContent = dist.toFixed(3) + ' m';
+    document.getElementById('target-azimuth').textContent = `目標方向角: ${radToDms(azAP)}`;
+
+    drawCanvas(ax, ay, bx, by, curPoint, azAB, azAP);
+  }
+
+  // 作図処理（日照モードと通常モードで配色・線幅を最適化）
+  function drawCanvas(ax, ay, bx, by, curPoint, azAB, azAP) {
+    const canvas = document.getElementById('plotCanvas');
+    const container = canvas.parentElement;
+    canvas.width = container.clientWidth;
+    canvas.height = container.clientHeight;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const isSun = state.theme === 'sunlight';
+
+    // パレット設定
+    const cA = isSun ? '#000000' : '#dc2626';
+    const cB = isSun ? '#000000' : '#64748b';
+    const cTarget = isSun ? '#000000' : '#2563eb';
+    const cOther = isSun ? '#777777' : '#94a3b8';
+    const cDone = isSun ? '#000000' : '#15803d';
+    const cLine = isSun ? '#000000' : '#2563eb';
+    const cText = '#000000';
+
+    const allX = [ax, bx];
+    const allY = [ay, by];
+    state.points.forEach(p => { allX.push(p.x); allY.push(p.y); });
+
+    const minX = Math.min(...allX);
+    const maxX = Math.max(...allX);
+    const minY = Math.min(...allY);
+    const maxY = Math.max(...allY);
+
+    const spanX = (maxX - minX) || 20;
+    const spanY = (maxY - minY) || 20;
+
+    const pad = 60;
+    const scale = Math.min((w - pad * 2) / spanY, (h - pad * 2) / spanX);
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    function toScreen(x, y) {
+      return {
+        x: (w / 2) + (y - centerY) * scale,
+        y: (h / 2) - (x - centerX) * scale
+      };
+    }
+
+    const scrA = toScreen(ax, ay);
+    const scrB = toScreen(bx, by);
+
+    // 1. 北向きコンパス
+    drawCompass(ctx, 35, 40, isSun);
+
+    // 2. 後視線 (A -> B 矢印破線)
+    drawArrow(ctx, scrA.x, scrA.y, scrB.x, scrB.y, cB, true, isSun ? 3 : 2);
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = cText;
+    const midB = { x: (scrA.x + scrB.x) / 2, y: (scrA.y + scrB.y) / 2 };
+    ctx.fillText('後視 (0°00\'00")', midB.x + 8, midB.y - 8);
+
+    // 3. 全境界点
+    state.points.forEach((pt, idx) => {
+      const scrP = toScreen(pt.x, pt.y);
+      const isTarget = (idx === state.selectedIndex);
+
+      let color = cOther;
+      if (pt.done) color = cDone;
+      if (isTarget) color = cTarget;
+
+      ctx.beginPath();
+      ctx.arc(scrP.x, scrP.y, isTarget ? 8 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = isSun ? '#000000' : '#ffffff';
+      ctx.lineWidth = isSun ? 2.5 : 1.5;
+      ctx.stroke();
+
+      ctx.font = isTarget ? '900 14px sans-serif' : 'bold 11px sans-serif';
+      ctx.fillStyle = cText;
+      ctx.fillText(pt.name + (pt.done ? '✔' : ''), scrP.x + 9, scrP.y - 4);
+    });
+
+    // 4. 誘導線 & 振角アーク
+    if (curPoint) {
+      const scrP = toScreen(curPoint.x, curPoint.y);
+
+      // 誘導線 (実線・日照時は太線)
+      ctx.beginPath();
+      ctx.strokeStyle = cLine;
+      ctx.lineWidth = isSun ? 4 : 2.5;
+      ctx.moveTo(scrA.x, scrA.y);
+      ctx.lineTo(scrP.x, scrP.y);
+      ctx.stroke();
+
+      // 開き角アーク
+      const arcR = 35;
+      const startAngle = azAB - Math.PI / 2;
+      let endAngle = azAP - Math.PI / 2;
+      ctx.beginPath();
+      ctx.strokeStyle = isSun ? '#000000' : '#f59e0b';
+      ctx.lineWidth = isSun ? 3 : 2;
+      ctx.arc(scrA.x, scrA.y, arcR, startAngle, endAngle, false);
+      ctx.stroke();
+    }
+
+    // 5. 器重点 (A)
+    ctx.beginPath();
+    ctx.arc(scrA.x, scrA.y, 8, 0, Math.PI * 2);
+    ctx.fillStyle = cA;
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.font = '900 13px sans-serif';
+    ctx.fillStyle = cText;
+    ctx.fillText('A (器重点)', scrA.x + 10, scrA.y + 15);
+
+    // 6. 後視点 (B)
+    ctx.beginPath();
+    ctx.arc(scrB.x, scrB.y, 6, 0, Math.PI * 2);
+    ctx.fillStyle = cB;
+    ctx.fill();
+    ctx.fillText('B (後視点)', scrB.x + 8, scrB.y - 6);
+  }
+
+  function drawArrow(ctx, fromx, fromy, tox, toy, color, isDashed, lineWidth) {
+    const headlen = 14;
+    const dx = tox - fromx;
+    const dy = toy - fromy;
+    const angle = Math.atan2(dy, dx);
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lineWidth;
+    if (isDashed) ctx.setLineDash([6, 5]);
+
+    ctx.beginPath();
+    ctx.moveTo(fromx, fromy);
+    ctx.lineTo(tox, toy);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(tox, toy);
+    ctx.lineTo(tox - headlen * Math.cos(angle - Math.PI / 6), toy - headlen * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(tox - headlen * Math.cos(angle + Math.PI / 6), toy - headlen * Math.sin(angle + Math.PI / 6));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCompass(ctx, x, y, isSun) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x, y - 18);
+    ctx.lineTo(x - 7, y + 10);
+    ctx.lineTo(x, y + 4);
+    ctx.lineTo(x + 7, y + 10);
+    ctx.closePath();
+    ctx.fillStyle = isSun ? '#000000' : '#dc2626';
+    ctx.fill();
+    ctx.font = '900 12px sans-serif';
+    ctx.fillStyle = isSun ? '#000000' : '#dc2626';
+    ctx.textAlign = 'center';
+    ctx.fillText('N', x, y - 22);
+    ctx.restore();
+  }
+
+  function exportCSV() {
+    let csv = "点名,X座標,Y座標,打設状態\n";
+    csv += `[器重点A],${state.ax},${state.ay},-\n`;
+    csv += `[後視点B],${state.bx},${state.by},-\n`;
+    state.points.forEach(p => {
+      csv += `${p.name},${p.x},${p.y},${p.done ? '打設済' : '未'}\n`;
+    });
+
+    const blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `境界逆打ち_${new Date().toISOString().slice(0,10)}.csv`;
+    link.click();
+  }
+
+  function importCSV(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      const text = evt.target.result;
+      const lines = text.split(/\r\n|\n/);
+      const newPoints = [];
+
+      lines.forEach((line, idx) => {
+        if (!line.trim() || (idx === 0 && line.includes('点名'))) return;
+        const cols = line.split(',');
+        if (cols.length >= 3) {
+          const name = cols[0].trim();
+          const x = parseFloat(cols[1]);
+          const y = parseFloat(cols[2]);
+
+          if (name === '[器重点A]' || name === '器重点' || name === 'A') {
+            state.ax = x; state.ay = y;
+            document.getElementById('ax').value = x;
+            document.getElementById('ay').value = y;
+          } else if (name === '[後視点B]' || name === '後視点' || name === 'B') {
+            state.bx = x; state.by = y;
+            document.getElementById('bx').value = x;
+            document.getElementById('by').value = y;
+          } else if (!isNaN(x) && !isNaN(y)) {
+            newPoints.push({ name, x, y, done: (cols[3] && cols[3].includes('済')) });
+          }
+        }
+      });
+
+      if (newPoints.length > 0) {
+        state.points = newPoints;
+        state.selectedIndex = 0;
+        saveLocalStorage();
+        renderTable();
+        calculateAndDraw();
+        alert(`${newPoints.length}件の境界点を読み込みました。`);
+      } else {
+        alert('有効な座標データが見つかりませんでした。');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
+</script>
+
+</body>
+</html>
