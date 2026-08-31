@@ -1,0 +1,18 @@
+{
+  "name": "境界逆打ち測量",
+  "short_name": "逆打ち測量",
+  "description": "現場用 トータルステーション境界逆打ち計算アプリ",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1d4ed8",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
