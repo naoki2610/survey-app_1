@@ -343,8 +343,9 @@
       </div>
 
       <div class="file-actions">
-        <input type="file" id="csv-file-input" accept=".csv,.txt" style="display: none;" onchange="importCSV(event)">
-        <button class="btn" style="flex:1;" onclick="document.getElementById('csv-file-input').click()">📂 CSV読込</button>
+        <!-- .sim 拡張子も許容するように変更 -->
+        <input type="file" id="data-file-input" accept=".csv,.txt,.sim" style="display: none;" onchange="importFile(event)">
+        <button class="btn" style="flex:1;" onclick="document.getElementById('data-file-input').click()">📂 ファイル読込</button>
         <button class="btn" style="flex:1;" onclick="exportCSV()">💾 CSV保存</button>
       </div>
     </div>
@@ -400,12 +401,7 @@
     theme: 'default',
     ax: 0, ay: 0,
     bx: 10, by: 0,
-    points: [
-      { name: 'K-1', x: 15.250, y: 10.500, done: false },
-      { name: 'K-2', x: 20.100, y: 5.300, done: false },
-      { name: 'K-3', x: 18.450, y: -8.200, done: false },
-      { name: 'K-4', x: 8.800, y: -12.400, done: false }
-    ],
+    points: [],
     selectedIndex: 0
   };
 
@@ -416,7 +412,6 @@
     calculateAndDraw();
     window.addEventListener('resize', calculateAndDraw);
     
-    // Service Worker の登録 (PWA / オフライン化)
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js')
         .then(() => console.log('Service Worker Registered (PWA Ready)'))
@@ -811,7 +806,8 @@
     link.click();
   }
 
-  function importCSV(e) {
+  // --- SIMA & CSV 自動判別読込機能 ---
+  function importFile(e) {
     const file = e.target.files[0];
     if (!file) return;
 
@@ -821,25 +817,45 @@
       const lines = text.split(/\r\n|\n/);
       const newPoints = [];
 
-      lines.forEach((line, idx) => {
-        if (!line.trim() || (idx === 0 && line.includes('点名'))) return;
-        const cols = line.split(',');
-        if (cols.length >= 3) {
-          const name = cols[0].trim();
-          const x = parseFloat(cols[1]);
-          const y = parseFloat(cols[2]);
+      // A01行があるかどうかでSIMAデータを自動判別
+      const isSima = lines.some(line => line.startsWith('A01,'));
 
-          // 器械点（過去の器重点CSVにも対応）
-          if (name === '[器械点A]' || name === '器械点' || name === '[器重点A]' || name === '器重点' || name === 'A') {
-            state.ax = x; state.ay = y;
-            document.getElementById('ax').value = x;
-            document.getElementById('ay').value = y;
-          } else if (name === '[後視点B]' || name === '後視点' || name === 'B') {
-            state.bx = x; state.by = y;
-            document.getElementById('bx').value = x;
-            document.getElementById('by').value = y;
-          } else if (!isNaN(x) && !isNaN(y)) {
-            newPoints.push({ name, x, y, done: (cols[3] && cols[3].includes('済')) });
+      lines.forEach((line, idx) => {
+        if (!line.trim()) return;
+
+        if (isSima) {
+          // SIMAフォーマット (A01, 点番, 点名, X, Y, Z, ...) の処理
+          if (line.startsWith('A01,')) {
+            const cols = line.split(',');
+            if (cols.length >= 5) {
+              const name = cols[2].trim();
+              const x = parseFloat(cols[3]);
+              const y = parseFloat(cols[4]);
+              if (!isNaN(x) && !isNaN(y)) {
+                newPoints.push({ name, x, y, done: false });
+              }
+            }
+          }
+        } else {
+          // 従来のCSVフォーマットの処理
+          if (idx === 0 && line.includes('点名')) return;
+          const cols = line.split(',');
+          if (cols.length >= 3) {
+            const name = cols[0].trim();
+            const x = parseFloat(cols[1]);
+            const y = parseFloat(cols[2]);
+
+            if (name === '[器械点A]' || name === '器械点' || name === '[器重点A]' || name === '器重点' || name === 'A') {
+              state.ax = x; state.ay = y;
+              document.getElementById('ax').value = x;
+              document.getElementById('ay').value = y;
+            } else if (name === '[後視点B]' || name === '後視点' || name === 'B') {
+              state.bx = x; state.by = y;
+              document.getElementById('bx').value = x;
+              document.getElementById('by').value = y;
+            } else if (!isNaN(x) && !isNaN(y)) {
+              newPoints.push({ name, x, y, done: (cols[3] && cols[3].includes('済')) });
+            }
           }
         }
       });
@@ -850,12 +866,14 @@
         saveLocalStorage();
         renderTable();
         calculateAndDraw();
-        alert(`${newPoints.length}件の境界点を読み込みました。`);
+        alert(`${newPoints.length}件の座標を読み込みました。`);
       } else {
         alert('有効な座標データが見つかりませんでした。');
       }
     };
-    reader.readAsText(file);
+    
+    // SIMAやCSVがShift-JISで保存されている場合（文字化け対策）
+    reader.readAsText(file, 'Shift_JIS'); 
     e.target.value = '';
   }
 </script>
