@@ -4,8 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>現場境界逆打ち計算システム</title>
+
+<!-- PWA 設定 -->
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#1d4ed8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="逆打ち測量">
+<link rel="apple-touch-icon" href="./icon-512.png">
+
 <style>
-  /* --- 通常カラーモード --- */
   :root {
     --bg-body: #f1f5f9;
     --bg-card: #ffffff;
@@ -24,7 +32,6 @@
     --canvas-bg: #fafafa;
   }
 
-  /* --- ☀️ 日照モード (超ハイコントラスト・白黒基調・太線) --- */
   [data-theme="sunlight"] {
     --bg-body: #ffffff;
     --bg-card: #ffffff;
@@ -159,7 +166,6 @@
   .btn-primary { background-color: var(--primary); color: #fff; }
   .btn-sm { padding: 4px 8px; font-size: 0.8rem; }
 
-  /* 誘導結果表示エリア */
   .guidance-box {
     background: var(--guidance-bg);
     color: var(--guidance-text);
@@ -208,7 +214,6 @@
     margin-top: 8px;
   }
 
-  /* テーブル一覧エリア */
   .table-container {
     max-height: 230px;
     overflow-y: auto;
@@ -241,7 +246,6 @@
     outline: 2px solid var(--border);
   }
 
-  /* 作図キャンバス */
   .canvas-card {
     display: flex;
     flex-direction: column;
@@ -284,9 +288,8 @@
 </header>
 
 <div class="app-layout">
-  <!-- 左カラム: 基準点 & 設置点リスト -->
+  <!-- 左カラム -->
   <div>
-    <!-- 器械点 & 後視点 -->
     <div class="card">
       <div class="card-title">基準点 (TS設置・視準)</div>
       <div class="grid-2">
@@ -311,14 +314,12 @@
       </div>
     </div>
 
-    <!-- 境界点リスト -->
     <div class="card">
       <div class="card-title">
         <span>設置点 / 境界点リスト</span>
         <button class="btn btn-sm" onclick="clearAllPoints()">全消去</button>
       </div>
       
-      <!-- 点追加フォーム -->
       <div class="grid-3">
         <input type="text" id="new-name" placeholder="点名">
         <input type="number" step="any" id="new-x" placeholder="X座標">
@@ -326,7 +327,6 @@
       </div>
       <button class="btn btn-primary" style="width: 100%; margin-top: 6px;" onclick="addPointFromInput()">＋ 点を追加</button>
 
-      <!-- 一覧テーブル -->
       <div class="table-container">
         <table>
           <thead>
@@ -342,7 +342,6 @@
         </table>
       </div>
 
-      <!-- ファイル入出力 -->
       <div class="file-actions">
         <input type="file" id="csv-file-input" accept=".csv,.txt" style="display: none;" onchange="importCSV(event)">
         <button class="btn" style="flex:1;" onclick="document.getElementById('csv-file-input').click()">📂 CSV読込</button>
@@ -351,9 +350,8 @@
     </div>
   </div>
 
-  <!-- 右カラム: 誘導値表示 & プロット図 -->
+  <!-- 右カラム -->
   <div>
-    <!-- 誘導カード -->
     <div class="guidance-box">
       <div style="display: flex; justify-content: space-between; align-items: flex-start;">
         <div class="target-badge" id="target-name">目標点: 未選択</div>
@@ -371,7 +369,6 @@
         </div>
       </div>
 
-      <!-- 切替ボタン -->
       <div class="nav-bar">
         <button class="btn" onclick="prevPoint()">◀ 前の点</button>
         <button class="btn" id="btn-status" onclick="toggleStatus()">打設未完了</button>
@@ -379,7 +376,6 @@
       </div>
     </div>
 
-    <!-- プロット作図カード -->
     <div class="card canvas-card" style="margin-top: 10px;">
       <div class="card-title">
         <span>配置プロット図</span>
@@ -401,7 +397,7 @@
 
 <script>
   let state = {
-    theme: 'default', // 'default' or 'sunlight'
+    theme: 'default',
     ax: 0, ay: 0,
     bx: 10, by: 0,
     points: [
@@ -419,9 +415,15 @@
     renderTable();
     calculateAndDraw();
     window.addEventListener('resize', calculateAndDraw);
+    
+    // Service Worker の登録 (PWA / オフライン化)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js')
+        .then(() => console.log('Service Worker Registered (PWA Ready)'))
+        .catch((err) => console.log('Service Worker Failed:', err));
+    }
   });
 
-  // 日照モード切替
   function toggleSunlightMode() {
     state.theme = state.theme === 'sunlight' ? 'default' : 'sunlight';
     applyTheme();
@@ -445,7 +447,6 @@
     }
   }
 
-  // LocalStorage 自動保存/読込
   function saveLocalStorage() {
     localStorage.setItem('survey_gyakuuchi_state', JSON.stringify(state));
   }
@@ -453,11 +454,7 @@
   function loadLocalStorage() {
     const saved = localStorage.getItem('survey_gyakuuchi_state');
     if (saved) {
-      try {
-        state = JSON.parse(saved);
-      } catch (e) {
-        console.error(e);
-      }
+      try { state = JSON.parse(saved); } catch (e) { console.error(e); }
     }
     document.getElementById('ax').value = state.ax ?? '';
     document.getElementById('ay').value = state.ay ?? '';
@@ -480,7 +477,7 @@
     const y = parseFloat(document.getElementById('new-y').value);
 
     if (isNaN(x) || isNaN(y)) {
-      alert('X座標とY座標を正しく数値で入力してください。');
+      alert('X座標とY座標を数値で入力してください。');
       return;
     }
 
@@ -585,7 +582,6 @@
     }
   }
 
-  // 測量計算
   function radToDms(rad) {
     let deg = (rad * (180 / Math.PI)) % 360;
     if (deg < 0) deg += 360;
@@ -642,7 +638,6 @@
     drawCanvas(ax, ay, bx, by, curPoint, azAB, azAP);
   }
 
-  // 作図処理（日照モードと通常モードで配色・線幅を最適化）
   function drawCanvas(ax, ay, bx, by, curPoint, azAB, azAP) {
     const canvas = document.getElementById('plotCanvas');
     const container = canvas.parentElement;
@@ -655,7 +650,6 @@
 
     const isSun = state.theme === 'sunlight';
 
-    // パレット設定
     const cA = isSun ? '#000000' : '#dc2626';
     const cB = isSun ? '#000000' : '#64748b';
     const cTarget = isSun ? '#000000' : '#2563eb';
@@ -691,17 +685,14 @@
     const scrA = toScreen(ax, ay);
     const scrB = toScreen(bx, by);
 
-    // 1. 北向きコンパス
     drawCompass(ctx, 35, 40, isSun);
 
-    // 2. 後視線 (A -> B 矢印破線)
     drawArrow(ctx, scrA.x, scrA.y, scrB.x, scrB.y, cB, true, isSun ? 3 : 2);
     ctx.font = 'bold 12px sans-serif';
     ctx.fillStyle = cText;
     const midB = { x: (scrA.x + scrB.x) / 2, y: (scrA.y + scrB.y) / 2 };
     ctx.fillText('後視 (0°00\'00")', midB.x + 8, midB.y - 8);
 
-    // 3. 全境界点
     state.points.forEach((pt, idx) => {
       const scrP = toScreen(pt.x, pt.y);
       const isTarget = (idx === state.selectedIndex);
@@ -723,11 +714,9 @@
       ctx.fillText(pt.name + (pt.done ? '✔' : ''), scrP.x + 9, scrP.y - 4);
     });
 
-    // 4. 誘導線 & 振角アーク
     if (curPoint) {
       const scrP = toScreen(curPoint.x, curPoint.y);
 
-      // 誘導線 (実線・日照時は太線)
       ctx.beginPath();
       ctx.strokeStyle = cLine;
       ctx.lineWidth = isSun ? 4 : 2.5;
@@ -735,7 +724,6 @@
       ctx.lineTo(scrP.x, scrP.y);
       ctx.stroke();
 
-      // 開き角アーク
       const arcR = 35;
       const startAngle = azAB - Math.PI / 2;
       let endAngle = azAP - Math.PI / 2;
@@ -746,7 +734,6 @@
       ctx.stroke();
     }
 
-    // 5. 器械点 (A)
     ctx.beginPath();
     ctx.arc(scrA.x, scrA.y, 8, 0, Math.PI * 2);
     ctx.fillStyle = cA;
@@ -756,9 +743,8 @@
     ctx.stroke();
     ctx.font = '900 13px sans-serif';
     ctx.fillStyle = cText;
-    ctx.fillText('A (器重点)', scrA.x + 10, scrA.y + 15);
+    ctx.fillText('A (器械点)', scrA.x + 10, scrA.y + 15);
 
-    // 6. 後視点 (B)
     ctx.beginPath();
     ctx.arc(scrB.x, scrB.y, 6, 0, Math.PI * 2);
     ctx.fillStyle = cB;
@@ -843,7 +829,8 @@
           const x = parseFloat(cols[1]);
           const y = parseFloat(cols[2]);
 
-          if (name === '[器械点A]' || name === '器械点' || name === 'A') {
+          // 器械点（過去の器重点CSVにも対応）
+          if (name === '[器械点A]' || name === '器械点' || name === '[器重点A]' || name === '器重点' || name === 'A') {
             state.ax = x; state.ay = y;
             document.getElementById('ax').value = x;
             document.getElementById('ay').value = y;
